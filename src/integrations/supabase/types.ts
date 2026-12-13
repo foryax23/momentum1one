@@ -32,6 +32,7 @@ export type Database = {
           updated_at: string
           whatsapp_message_id: string | null
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           document_type: string
@@ -117,6 +118,7 @@ export type Database = {
           whatsapp_marketing: boolean
           whatsapp_status: string
         }
+        ComputedFields: never
         Insert: {
           advisor_user_id?: string | null
           campaign?: string | null
@@ -193,6 +195,7 @@ export type Database = {
           id: string
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           display_name?: string | null
@@ -215,6 +218,7 @@ export type Database = {
           role: Database["public"]["Enums"]["app_role"]
           user_id: string
         }
+        ComputedFields: never
         Insert: {
           id?: string
           role: Database["public"]["Enums"]["app_role"]
@@ -241,14 +245,15 @@ export type Database = {
           last_outbound_at: string | null
           lead_id: string | null
           opted_out_at: string | null
-          profile: Json
+          profile: NonNullable<Json>
           queued_at: string | null
-          reminders: Json
+          reminders: NonNullable<Json>
           status: string
           summary: string | null
           updated_at: string
           wa_phone: string
         }
+        ComputedFields: never
         Insert: {
           activated_via?: string | null
           admissions_step?: string
@@ -262,9 +267,9 @@ export type Database = {
           last_outbound_at?: string | null
           lead_id?: string | null
           opted_out_at?: string | null
-          profile?: Json
+          profile?: NonNullable<Json>
           queued_at?: string | null
-          reminders?: Json
+          reminders?: NonNullable<Json>
           status?: string
           summary?: string | null
           updated_at?: string
@@ -283,9 +288,9 @@ export type Database = {
           last_outbound_at?: string | null
           lead_id?: string | null
           opted_out_at?: string | null
-          profile?: Json
+          profile?: NonNullable<Json>
           queued_at?: string | null
-          reminders?: Json
+          reminders?: NonNullable<Json>
           status?: string
           summary?: string | null
           updated_at?: string
@@ -326,6 +331,7 @@ export type Database = {
           status: string
           wa_message_id: string | null
         }
+        ComputedFields: never
         Insert: {
           body?: string
           conversation_id: string
@@ -390,17 +396,18 @@ export type Database = {
           delivery_id: string
           event: string
           id: string
-          payload: Json
+          payload: NonNullable<Json>
           processed_at: string | null
           processing_error: string | null
           received_at: string
         }
+        ComputedFields: never
         Insert: {
           attempts?: number
           delivery_id: string
           event: string
           id?: string
-          payload: Json
+          payload: NonNullable<Json>
           processed_at?: string | null
           processing_error?: string | null
           received_at?: string
@@ -410,7 +417,7 @@ export type Database = {
           delivery_id?: string
           event?: string
           id?: string
-          payload?: Json
+          payload?: NonNullable<Json>
           processed_at?: string | null
           processing_error?: string | null
           received_at?: string
