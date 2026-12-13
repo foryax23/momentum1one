@@ -10,6 +10,13 @@ import { z } from "zod";
 import { LanguageSwitcher } from "@/components/language-switcher";
 import { useI18n } from "@/lib/i18n";
 
+function authErrorMessage(error: unknown, fallback: string) {
+  const message = error instanceof Error ? error.message : "";
+  return /failed to fetch|networkerror|load failed/i.test(message)
+    ? "We couldn’t connect to your account service. Check your internet connection and try again."
+    : message || fallback;
+}
+
 export const Route = createFileRoute("/auth")({
   validateSearch: (search) => z.object({ mode: z.enum(["in", "up"]).optional(), email: z.string().email().optional(), setup: z.coerce.boolean().optional(), recovery: z.coerce.boolean().optional() }).parse(search),
   head: () => ({
@@ -59,8 +66,10 @@ function AuthPage() {
 
   async function sendRecovery(event: React.FormEvent) {
     event.preventDefault(); setBusy(true);
-    await supabase.auth.resetPasswordForEmail(email.trim(), { redirectTo: `${window.location.origin}/auth?recovery=true` });
-    setBusy(false); setRecoverySent(true);
+    const { error } = await supabase.auth.resetPasswordForEmail(email.trim(), { redirectTo: `${window.location.origin}/auth?recovery=true` });
+    setBusy(false);
+    if (error && /failed to fetch|networkerror|load failed/i.test(error.message)) { toast.error(authErrorMessage(error, "Could not send a recovery link.")); return; }
+    setRecoverySent(true);
   }
 
   async function submit(e: React.FormEvent) {
@@ -69,30 +78,30 @@ function AuthPage() {
     if (search.recovery) {
       if (!hasRecoverySession || password.length < 8 || password !== confirmPassword) { setBusy(false); toast.error(!hasRecoverySession ? "Open the latest recovery link from your email." : "Use matching passwords with at least 8 characters."); return; }
       const { error } = await supabase.auth.updateUser({ password });
-      if (error) { setBusy(false); toast.error(error.message); return; }
+      if (error) { setBusy(false); toast.error(authErrorMessage(error, "Could not update your password.")); return; }
       try { const account = await accountHome(); toast.success("Password updated"); nav({ to: account.destination }); } catch { nav({ to: "/auth" }); } finally { setBusy(false); }
       return;
     }
     if (search.setup) {
       if (!hasInviteSession) { setBusy(false); toast.error("Open the latest secure invitation link from your email."); return; }
       const { error } = await supabase.auth.updateUser({ password });
-      if (error) { setBusy(false); toast.error(error.message); return; }
-      try { const account = await accountHome(); nav({ to: account.destination }); } catch (error) { toast.error(error instanceof Error ? error.message : "Could not open your account."); } finally { setBusy(false); }
+      if (error) { setBusy(false); toast.error(authErrorMessage(error, "Could not update your password.")); return; }
+      try { const account = await accountHome(); nav({ to: account.destination }); } catch (error) { toast.error(authErrorMessage(error, "Could not open your account.")); } finally { setBusy(false); }
       return;
     }
     if (mode === "in") {
       const { error } = await supabase.auth.signInWithPassword({ email, password });
-      if (error) { setBusy(false); toast.error(error.message); return; }
+      if (error) { setBusy(false); toast.error(authErrorMessage(error, "Could not sign you in.")); return; }
       try {
         const account = await accountHome();
         nav({ to: account.destination });
       } catch (error) {
-        toast.error(error instanceof Error ? error.message : "Could not open your account.");
+        toast.error(authErrorMessage(error, "Could not open your account."));
       } finally { setBusy(false); }
     } else {
       const { error } = await supabase.auth.signUp({ email, password, options: { emailRedirectTo: `${window.location.origin}/student` } });
       setBusy(false);
-      if (error) { toast.error(error.message); return; }
+      if (error) { toast.error(authErrorMessage(error, "Could not create your account.")); return; }
       toast.success("Check your email to confirm your account.");
       setMode("in");
     }
@@ -106,11 +115,11 @@ function AuthPage() {
         <p className="mt-8 text-xs font-bold uppercase tracking-[.16em] text-teal">{search.recovery || showForgot ? "Account recovery" : search.setup ? "Secure invitation" : mode === "in" ? "Welcome back" : "Student account"}</p>
         <h1 className="mt-2 text-3xl font-bold text-primary">{search.recovery ? t("auth.reset", undefined, "Choose a new password") : showForgot ? t("auth.reset", undefined, "Reset your password") : search.setup ? "Choose your password" : mode === "in" ? t("auth.signin", undefined, "Sign in to continue") : t("auth.track", undefined, "Track your application")}</h1>
         <p className="mt-2 text-sm leading-relaxed text-muted-foreground">{search.recovery ? "Use the secure link from your latest recovery email." : showForgot ? "Enter your email and we will send a secure recovery link if an account matches." : search.setup ? "Create a private password for your advisor account." : mode === "in" ? "Students, advisors and administrators use the same secure sign-in." : "Use the same email address as your application. We will send a confirmation link before showing private details."}</p>
-        {!search.setup && !search.recovery && <><label className="mt-7 block text-xs font-bold uppercase tracking-[.14em] text-muted-foreground">{t("auth.email", undefined, "Email address")}</label>
-        <input type="email" required autoComplete="email" placeholder="you@example.com" value={email} onChange={(e) => setEmail(e.target.value)} className="mt-2 h-13 w-full rounded-lg border border-input bg-card px-4 outline-none focus:border-teal focus:ring-4 focus:ring-teal/15" /></>}
-        {!showForgot && <><label className="mt-4 block text-xs font-bold uppercase tracking-[.14em] text-muted-foreground">{t("auth.password", undefined, "Password")}</label>
-        <input type="password" required minLength={8} autoComplete={mode === "in" && !search.recovery ? "current-password" : "new-password"} placeholder="At least 8 characters" value={password} onChange={(e) => setPassword(e.target.value)} className="mt-2 h-13 w-full rounded-lg border border-input bg-card px-4 outline-none focus:border-teal focus:ring-4 focus:ring-teal/15" /></>}
-        {search.recovery && <><label className="mt-4 block text-xs font-bold uppercase tracking-[.14em] text-muted-foreground">Confirm new password</label><input type="password" required minLength={8} autoComplete="new-password" value={confirmPassword} onChange={(e) => setConfirmPassword(e.target.value)} className="mt-2 h-13 w-full rounded-lg border border-input bg-card px-4 outline-none focus:border-teal focus:ring-4 focus:ring-teal/15" /></>}
+        {!search.setup && !search.recovery && <><label htmlFor="auth-email" className="mt-7 block text-xs font-bold uppercase tracking-[.14em] text-muted-foreground">{t("auth.email", undefined, "Email address")}</label>
+        <input id="auth-email" type="email" required autoComplete="email" placeholder="you@example.com" value={email} onChange={(e) => setEmail(e.target.value)} className="mt-2 h-13 w-full rounded-lg border border-input bg-card px-4 outline-none focus:border-teal focus:ring-4 focus:ring-teal/15" /></>}
+        {!showForgot && <><label htmlFor="auth-password" className="mt-4 block text-xs font-bold uppercase tracking-[.14em] text-muted-foreground">{t("auth.password", undefined, "Password")}</label>
+        <input id="auth-password" type="password" required minLength={8} autoComplete={mode === "in" && !search.recovery ? "current-password" : "new-password"} placeholder="At least 8 characters" value={password} onChange={(e) => setPassword(e.target.value)} className="mt-2 h-13 w-full rounded-lg border border-input bg-card px-4 outline-none focus:border-teal focus:ring-4 focus:ring-teal/15" /></>}
+        {search.recovery && <><label htmlFor="auth-confirm-password" className="mt-4 block text-xs font-bold uppercase tracking-[.14em] text-muted-foreground">Confirm new password</label><input id="auth-confirm-password" type="password" required minLength={8} autoComplete="new-password" value={confirmPassword} onChange={(e) => setConfirmPassword(e.target.value)} className="mt-2 h-13 w-full rounded-lg border border-input bg-card px-4 outline-none focus:border-teal focus:ring-4 focus:ring-teal/15" /></>}
         {recoverySent ? <p className="mt-6 rounded-lg bg-secondary p-4 text-sm text-primary">If an account matches that email, a recovery link is on its way. Check your inbox and junk folder.</p> : <Button disabled={busy || (Boolean(search.setup) && !hasInviteSession) || (Boolean(search.recovery) && !hasRecoverySession)} className="mt-6 h-13 w-full text-base font-bold">{busy ? t("auth.wait", undefined, "Please wait") : search.recovery ? "Save new password" : showForgot ? t("auth.send", undefined, "Send recovery link") : search.setup ? "Save password and continue" : mode === "in" ? t("auth.signin", undefined, "Sign in") : t("auth.create", undefined, "Create my account")}</Button>}
         {!search.setup && !search.recovery && !showForgot && mode === "in" && <Button type="button" variant="ghost" onClick={() => setShowForgot(true)} className="mt-2 w-full text-muted-foreground">{t("auth.forgot", undefined, "Forgot password?")}</Button>}
         {showForgot && <Button type="button" variant="ghost" onClick={() => { setShowForgot(false); setRecoverySent(false); }} className="mt-2 w-full text-muted-foreground">{t("auth.back", undefined, "Back to sign in")}</Button>}
